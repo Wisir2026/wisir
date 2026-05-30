@@ -55,27 +55,28 @@ jobs:
           key: ${{ runner.os }}-linting-${{ hashFiles('**/poetry.lock') }}
           restore-keys: ${{ runner.os }}-linting-${{ hashFiles('**/poetry.lock') }}
 
-      - run: |
-          pip install ./openbb_platform/extensions/devtools
-      - name: Install openbb-core (so ty can resolve runtime deps)
-        run: pip install -e "./openbb_platform/core[pandas]" numpy
-      - name: Install changed packages (so ty resolves their declared deps)
-        if: env.diff_files != ''
-        run: |
-          # Install each touched package so ty has the package's declared
-          # third-party deps (pandas-ta, scipy, statsmodels, etc.) available
-          # for type resolution. Optional cross-package peers (e.g.
-          # openbb_charting) that aren't installed surface as `warn`-level
-          # diagnostics under the repo-root ty.toml rather than build errors.
-          touched=$(echo "${{ env.diff_files }}" | tr ' ' '\n' \
-            | grep -oE '^(openbb_platform/(extensions|providers|obbject_extensions)|cli)/[^/]+' \
-            | sort -u)
-          for pkg in $touched; do
-            if [ -f "$pkg/pyproject.toml" ]; then
-              echo "Installing $pkg"
-              pip install -e "./$pkg" || echo "skip $pkg (install failed)"
-            fi
-          done
+      - name: Install uv
+        run: pip install --upgrade pip uv
+
+      - name: Install openbb-core
+        working-directory: ${{ github.workspace }}/openbb_platform/core
+        run: uv pip install --system -e ".[pandas]"
+
+      - name: Install openbb-devtools (ruff + ty + codespell)
+        working-directory: ${{ github.workspace }}/openbb_platform/extensions/devtools
+        run: uv pip install --system -e .
+
+      - name: Install openbb-cli
+        working-directory: ${{ github.workspace }}/cli
+        run: uv pip install --system -e .
+
+      - name: Install openbb-platform-api
+        working-directory: ${{ github.workspace }}/openbb_platform/extensions/platform_api
+        run: uv pip install --system -e .
+
+      - name: Install openbb-mcp-server
+        working-directory: ${{ github.workspace }}/openbb_platform/extensions/mcp_server
+        run: uv pip install --system -e .
       - run: codespell --ignore-words=.codespell.ignore --skip="$(tr '\n' ',' < .codespell.skip | sed 's/,$//')" --quiet-level=2
       - run: |
           # Run linters for openbb_platform
